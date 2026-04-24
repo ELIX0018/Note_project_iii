@@ -23,6 +23,7 @@ class User(db.Model):
     id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4())[:8])
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(256), nullable=False)
+    level = db.Column(db.Integer, default=1)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     def set_password(self, password):
@@ -35,6 +36,7 @@ class User(db.Model):
         return {
             'id': self.id,
             'username': self.username,
+            'level': self.level,
             'created_at': self.created_at.isoformat()
         }
 
@@ -118,6 +120,56 @@ class Message(db.Model):
             'task_end_time': self.task_end_time.isoformat() if self.task_end_time else None,
             'task_urgency': self.task_urgency,
             'task_status': self.task_status
+        }
+
+class Task(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    publisher_id = db.Column(db.String(36), db.ForeignKey('user.id'), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text)
+    event_type = db.Column(db.String(50), default='普通')
+    start_time = db.Column(db.DateTime, nullable=False)
+    end_time = db.Column(db.DateTime, nullable=False)
+    urgency = db.Column(db.String(20), default='普通')
+    required_level = db.Column(db.Integer, default=1)
+    is_accepted = db.Column(db.Boolean, default=False)
+    accepter_id = db.Column(db.String(36), db.ForeignKey('user.id'), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    accepted_at = db.Column(db.DateTime, nullable=True)
+    
+    publisher = db.relationship('User', foreign_keys=[publisher_id], backref='published_tasks')
+    accepter = db.relationship('User', foreign_keys=[accepter_id], backref='accepted_tasks')
+    
+    def to_dict(self, current_user_id=None):
+        publisher = User.query.get(self.publisher_id)
+        accepter = User.query.get(self.accepter_id) if self.accepter_id else None
+        
+        is_publisher = current_user_id == self.publisher_id if current_user_id else False
+        can_accept = False
+        if current_user_id and not self.is_accepted and not is_publisher:
+            current_user = User.query.get(current_user_id)
+            if current_user and current_user.level >= self.required_level:
+                can_accept = True
+        
+        return {
+            'id': self.id,
+            'publisher_id': self.publisher_id,
+            'publisher_name': publisher.username if publisher else None,
+            'title': self.title,
+            'description': self.description,
+            'event_type': self.event_type,
+            'start_time': self.start_time.isoformat(),
+            'end_time': self.end_time.isoformat(),
+            'urgency': self.urgency,
+            'required_level': self.required_level,
+            'is_accepted': self.is_accepted,
+            'accepter_id': self.accepter_id,
+            'accepter_name': accepter.username if accepter else None,
+            'created_at': self.created_at.isoformat(),
+            'accepted_at': self.accepted_at.isoformat() if self.accepted_at else None,
+            'is_publisher': is_publisher,
+            'can_accept': can_accept,
+            'is_long_unclaimed': False
         }
 
 with app.app_context():
@@ -567,6 +619,127 @@ def assign_memo():
         'message': f'任务请求已发送给用户 {target_user.username}，等待对方确认',
         'message_data': message.to_dict()
     }), 201
+
+@app.route('/api/tasks', methods=['GET'])
+@jwt_required(optional=True)
+def get_tasks():
+    current_user_id = get_jwt_identity()
+    
+    unaccepted_tasks = Task.query.filter_by(is_accepted=False).order_by(Task.created_at.asc()).all()
+    
+    unaccepted_task_ids = [task.id for task in unaccepted_tasks]
+    
+    all_tasks = Task.query.order_by(Task.created_at.desc()).all()
+    
+    task_list = []
+    long_unclaimed_ids = set()
+    
+    if len(unaccepted_task_ids) >= 5:
+        long_unclaimed_ids = set(unaccepted_task_ids[:3])
+    
+    for task in all_tasks:
+        task_dict = task.to_dict(current_user_id)
+        if task.id in long_unclaimed_ids:
+            task_dict['is_long_unclaimed'] = True
+        task_list.append(task_dict)
+    
+    return jsonify({
+        'tasks': task_list,
+        'total': len(all_tasks)
+    }), 200
+
+@app.route('/api/tasks', methods=['POST'])
+@jwt_required()
+def create_task():
+    current_user_id = get_jwt_identity()
+    data = request.get_json()
+    
+    required_fields = ['title', 'start_time', 'end_time']
+    for field in required_fields:
+        if not data.get(field):
+            return jsonify({'message': f'缺少必要字段: {field}'}), 400
+    
+    required_level = data.get('required_level', 1)
+    if not isinstance(required_level, int) or required_level < 1 or required_level > 5:
+        return jsonify({'message': '要求等级必须是1-5之间的整数'}), 400
+    
+    try:
+        start_time = datetime.fromisoformat(data['start_time'].replace('Z', '+00:00'))
+        end_time = datetime.fromisoformat(data['end_time'].replace('Z', '+00:00'))
+    except ValueError:
+        return jsonify({'message': '时间格式错误'}), 400
+    
+    task = Task(
+        publisher_id=current_user_id,
+        title=data['title'],
+        description=data.get('description', ''),
+        event_type=data.get('event_type', '普通'),
+        start_time=start_time,
+        end_time=end_time,
+        urgency=data.get('urgency', '普通'),
+        required_level=required_level
+    )
+    
+    db.session.add(task)
+    db.session.commit()
+    
+    return jsonify({
+        'message': '任务发布成功',
+        'task': task.to_dict(current_user_id)
+    }), 201
+
+@app.route('/api/tasks/<int:task_id>/accept', methods=['POST'])
+@jwt_required()
+def accept_task(task_id):
+    current_user_id = get_jwt_identity()
+    
+    task = Task.query.filter_by(id=task_id, is_accepted=False).first()
+    
+    if not task:
+        return jsonify({'message': '任务不存在或已被领取'}), 404
+    
+    if task.publisher_id == current_user_id:
+        return jsonify({'message': '不能领取自己发布的任务'}), 400
+    
+    current_user = User.query.get(current_user_id)
+    if current_user.level < task.required_level:
+        return jsonify({'message': f'您的等级不足，需要等级{task.required_level}才能领取此任务'}), 403
+    
+    memo = Memo(
+        user_id=current_user_id,
+        title=task.title,
+        description=task.description or '',
+        event_type=task.event_type or '普通',
+        start_time=task.start_time,
+        end_time=task.end_time,
+        urgency=task.urgency or '普通',
+        assigned_by=task.publisher_id,
+        is_assigned=True
+    )
+    
+    task.is_accepted = True
+    task.accepter_id = current_user_id
+    task.accepted_at = datetime.utcnow()
+    
+    db.session.add(memo)
+    db.session.commit()
+    
+    return jsonify({
+        'message': '任务已领取并添加到您的备忘录',
+        'task': task.to_dict(current_user_id),
+        'memo': memo.to_dict()
+    }), 200
+
+@app.route('/api/users/current', methods=['GET'])
+@jwt_required()
+def get_current_user():
+    current_user_id = get_jwt_identity()
+    user = User.query.get(current_user_id)
+    
+    if not user:
+        return jsonify({'message': '用户不存在'}), 404
+    
+    return jsonify(user.to_dict()), 200
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
