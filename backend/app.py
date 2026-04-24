@@ -174,6 +174,14 @@ class Task(db.Model):
 
 with app.app_context():
     db.create_all()
+    
+    inspector = db.inspect(db.engine)
+    columns = [col['name'] for col in inspector.get_columns('user')]
+    if 'level' not in columns:
+        with db.engine.connect() as conn:
+            conn.execute(db.text('ALTER TABLE user ADD COLUMN level INTEGER DEFAULT 1'))
+            conn.commit()
+        print('已添加 user.level 列')
 
 @app.route('/api/register', methods=['POST'])
 def register():
