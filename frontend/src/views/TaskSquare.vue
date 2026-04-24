@@ -54,20 +54,25 @@
           :key="task.id"
           class="task-card"
           :class="{
-            'is-long-unclaimed': task.is_long_unclaimed,
             'is-accepted': task.is_accepted,
             'is-my-published': task.is_publisher
           }"
         >
+          <el-tag
+            v-if="task.is_long_unclaimed"
+            type="danger"
+            size="small"
+            effect="dark"
+            class="long-unclaimed-badge"
+          >
+            长时间未领取
+          </el-tag>
           <div class="card-header">
             <div class="card-title">
               <el-tag :type="getUrgencyType(task.urgency)" size="small">
                 {{ task.urgency }}
               </el-tag>
               <span class="title-text">{{ task.title }}</span>
-              <el-tag v-if="task.is_long_unclaimed" type="danger" size="small" effect="plain">
-                长时间未领取
-              </el-tag>
               <el-tag v-if="task.is_accepted" type="success" size="small" effect="plain">
                 已被领取
               </el-tag>
@@ -476,16 +481,12 @@ onMounted(() => {
   overflow: hidden;
   transition: all 0.3s ease;
   border: 2px solid transparent;
+  position: relative;
 }
 
 .task-card:hover {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
   transform: translateY(-2px);
-}
-
-.task-card.is-long-unclaimed {
-  border-color: #f56c6c;
-  animation: pulse 2s infinite;
 }
 
 .task-card.is-accepted {
@@ -496,13 +497,11 @@ onMounted(() => {
   border-left: 4px solid #409eff;
 }
 
-@keyframes pulse {
-  0%, 100% {
-    box-shadow: 0 2px 12px rgba(245, 108, 108, 0.2);
-  }
-  50% {
-    box-shadow: 0 2px 20px rgba(245, 108, 108, 0.4);
-  }
+.long-unclaimed-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 10;
 }
 
 .card-header {
