@@ -114,6 +114,26 @@ export const useUserStore = defineStore('user', () => {
     return response.data
   }
 
+  async function getTasks() {
+    const response = await api.get('/tasks')
+    return response.data
+  }
+
+  async function createTask(taskData) {
+    const response = await api.post('/tasks', taskData)
+    return response.data
+  }
+
+  async function acceptTask(taskId) {
+    const response = await api.post(`/tasks/${taskId}/accept`)
+    return response.data
+  }
+
+  async function getCurrentUser() {
+    const response = await api.get('/users/current')
+    return response.data
+  }
+
   return {
     user,
     token,
@@ -133,6 +153,10 @@ export const useUserStore = defineStore('user', () => {
     sendMessage,
     markMessageRead,
     acceptTaskRequest,
-    rejectTaskRequest
+    rejectTaskRequest,
+    getTasks,
+    createTask,
+    acceptTask,
+    getCurrentUser
   }
 })

@@ -9,6 +9,9 @@
           <el-icon class="user-icon"><User /></el-icon>
           <span class="username">{{ userStore.user?.username }}</span>
           <el-tag type="info" size="small">ID: {{ userStore.user?.id }}</el-tag>
+          <el-tag :type="getLevelTagType(userStore.user?.level)" size="small">
+            等级: {{ userStore.user?.level || 1 }}
+          </el-tag>
         </div>
         <el-badge :value="unreadCount" :hidden="unreadCount === 0" class="message-badge">
           <el-button type="primary" plain @click="openMessageDialog">
@@ -33,6 +36,10 @@
         <el-button type="warning" @click="goToGantt">
           <el-icon><Calendar /></el-icon>
           甘特图视图
+        </el-button>
+        <el-button type="success" @click="goToTaskSquare">
+          <el-icon><Share /></el-icon>
+          任务广场
         </el-button>
         <el-button type="default" @click="loadMemos">
           <el-icon><Refresh /></el-icon>
@@ -755,6 +762,22 @@ const handleAssign = async () => {
 
 const goToGantt = () => {
   router.push('/gantt')
+}
+
+const goToTaskSquare = () => {
+  router.push('/task-square')
+}
+
+const getLevelTagType = (level) => {
+  if (!level) return 'info'
+  const types = {
+    1: 'info',
+    2: 'success',
+    3: 'warning',
+    4: 'danger',
+    5: 'danger'
+  }
+  return types[level] || 'info'
 }
 
 const handleLogout = () => {

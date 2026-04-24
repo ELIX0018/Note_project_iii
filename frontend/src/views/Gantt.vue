@@ -9,10 +9,17 @@
         </el-button>
       </div>
       <div class="header-right">
+        <el-button type="success" plain @click="goToTaskSquare">
+          <el-icon><Share /></el-icon>
+          任务广场
+        </el-button>
         <div class="user-info">
           <el-icon class="user-icon"><User /></el-icon>
           <span class="username">{{ userStore.user?.username }}</span>
           <el-tag type="info" size="small">ID: {{ userStore.user?.id }}</el-tag>
+          <el-tag :type="getLevelTagType(userStore.user?.level)" size="small">
+            等级: {{ userStore.user?.level || 1 }}
+          </el-tag>
         </div>
         <el-button type="danger" plain @click="handleLogout">退出登录</el-button>
       </div>
@@ -448,6 +455,22 @@ const formatEventTime = (event) => {
 
 const goToMemo = () => {
   router.push('/memo')
+}
+
+const goToTaskSquare = () => {
+  router.push('/task-square')
+}
+
+const getLevelTagType = (level) => {
+  if (!level) return 'info'
+  const types = {
+    1: 'info',
+    2: 'success',
+    3: 'warning',
+    4: 'danger',
+    5: 'danger'
+  }
+  return types[level] || 'info'
 }
 
 const handleLogout = () => {
