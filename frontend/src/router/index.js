@@ -27,6 +27,12 @@ const routes = [
     name: 'Gantt',
     component: () => import('@/views/Gantt.vue'),
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/task-square',
+    name: 'TaskSquare',
+    component: () => import('@/views/TaskSquare.vue'),
+    meta: { requiresAuth: true }
   }
 ]
 
